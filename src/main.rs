@@ -2900,8 +2900,8 @@ unsafe extern "system" fn widget_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             settings::retheme();
             render(hwnd);
         }
-        WM_ENDSESSION => {
-            // Windows is shutting down / signing out
+        WM_ENDSESSION if wp != 0 => {
+            // Windows is shutting down / signing out (0: it was going to, but that was cancelled)
             usage::save();
             apps::save_today();
             day::save();
