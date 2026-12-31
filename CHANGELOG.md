@@ -9,6 +9,9 @@ Versions are numbered MAJOR.MINOR.PATCH: PATCH for fixes and small features, MIN
 - Fixed: cancelling a sign-out or shutdown during an outage no longer ends that outage in the history.
 - Fixed: a settings file saved in an older encoding was ignored. A damaged one is now copied to pingisland-damaged.ini, and a card tells you the settings were reset.
 - Settings and history are written so that a power cut can't leave them half empty.
+- Fixed: a ping of 1000 ms or more ran into the shield icon in the bar.
+- Fixed: app names and paths on App access, long city names and big data limits were cut off too early.
+- Fixed: "Find problems" called the VPN server slow when it only skips some pings.
 
 ## 1.0.16 (2026-12-31)
 
