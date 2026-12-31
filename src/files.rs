@@ -43,6 +43,45 @@ pub fn path(name: &str) -> PathBuf {
     folder().join(name)
 }
 
+/// Writes a file so that it's always whole: a power cut halfway leaves the old one.
+pub fn write(path: &Path, text: impl AsRef<[u8]>) -> std::io::Result<()> {
+    use std::io::Write;
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap();
+    let new = path.with_extension("new");
+    let whole = std::fs::File::create(&new)
+        .and_then(|mut f| f.write_all(text.as_ref()).and_then(|_| f.sync_all()))
+        .and_then(|_| std::fs::rename(&new, path));
+    // (Something may hold the old file open: then write into it, as before.)
+    whole.or_else(|_| {
+        let _ = std::fs::remove_file(&new);
+        std::fs::write(path, text.as_ref())
+    })
+}
+
+/// Reads a text file, also one that an editor saved in an older encoding.
+pub fn read(path: &Path) -> std::io::Result<String> {
+    std::fs::read(path).map(decode)
+}
+
+fn decode(bytes: Vec<u8>) -> String {
+    use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_ACP};
+    if let Some(text) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        let wide: Vec<u16> = text.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+        return String::from_utf16_lossy(&wide);
+    }
+    match String::from_utf8(bytes) {
+        Ok(text) => text.strip_prefix('\u{FEFF}').map(str::to_string).unwrap_or(text),
+        Err(e) => {
+            // Windows' own encoding for this PC's language: never more characters than bytes.
+            let bytes = e.into_bytes();
+            let mut wide = vec![0u16; bytes.len()];
+            let n = unsafe { MultiByteToWideChar(CP_ACP, 0, bytes.as_ptr(), bytes.len() as i32, wide.as_mut_ptr(), wide.len() as i32) };
+            String::from_utf16_lossy(&wide[..n.max(0) as usize])
+        }
+    }
+}
+
 /// Shows the folder in File Explorer.
 pub fn open_folder() {
     let _ = std::process::Command::new("explorer.exe").arg(folder()).spawn();
@@ -97,6 +136,27 @@ mod tests {
     }
     fn read(dir: &Path, name: &str) -> String {
         std::fs::read_to_string(dir.join(name)).unwrap_or_default()
+    }
+
+    #[test]
+    fn reads_older_encodings() {
+        assert_eq!(decode(b"host=1.1.1.1".to_vec()), "host=1.1.1.1");
+        assert_eq!(decode(b"\xEF\xBB\xBFhost=a".to_vec()), "host=a");
+        assert_eq!(decode(b"\xFF\xFEh\0i\0".to_vec()), "hi");
+        let old = decode(b"vpn_match=B\xFCro\nwarn=90\n".to_vec()); // what the one letter becomes depends on the PC
+        assert!(old.starts_with("vpn_match=B") && old.contains("\nwarn=90\n"), "{old}");
+        assert_eq!(decode(Vec::new()), "");
+    }
+
+    #[test]
+    fn writes_whole_files() {
+        let (dir, _) = folders("whole");
+        let file = dir.join(SETTINGS);
+        write(&file, "one").unwrap();
+        write(&file, "two").unwrap();
+        assert_eq!(read(&dir, SETTINGS), "two");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1); // nothing left behind
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
     #[test]

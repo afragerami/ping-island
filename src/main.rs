@@ -518,11 +518,35 @@ fn config_path() -> std::path::PathBuf {
     files::path("pingisland.ini")
 }
 
+/// The settings file was there but no use, so the defaults are used (a card says so).
+static SETTINGS_LOST: AtomicBool = AtomicBool::new(false);
+
+/// There's at least one setting in it.
+fn has_settings(text: &str) -> bool {
+    text.lines().filter_map(|l| l.split_once('=')).any(|(k, _)| {
+        let k = k.trim();
+        !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    })
+}
+
+/// The settings' text; None the first time the app runs.
+fn settings_text() -> Option<String> {
+    let path = config_path();
+    match files::read(&path) {
+        Ok(text) if has_settings(&text) => return Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        _ => {}
+    }
+    SETTINGS_LOST.store(true, Relaxed);
+    let _ = std::fs::copy(&path, files::path("pingisland-damaged.ini")); // the next change writes over it
+    Some(String::new())
+}
+
 fn load_config() {
     let mut cfg = CONFIG.lock().unwrap();
     cfg.host = "8.8.8.8".into();
     cfg.dns_name = "google.com".into();
-    if let Ok(text) = std::fs::read_to_string(config_path()) {
+    if let Some(text) = settings_text() {
         cfg.welcome = welcome::UPDATES; // settings from before there were welcome cards
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
@@ -611,7 +635,7 @@ fn save_config(cfg: &Config) {
         cfg.alert_vpn as u8, cfg.alert_offline as u8, cfg.alert_slow as u8, cfg.alert_busy as u8, cfg.alert_leak as u8, cfg.alert_place as u8, cfg.hint_day, cfg.alert_newapp as u8, cfg.limit_mb, cfg.month_day, cfg.alert_hotspot as u8, cfg.alert_windows as u8, cfg.router,
         cfg.dns_name, cfg.alert_dns as u8, cfg.alert_weak as u8, cfg.alert_router as u8, cfg.alert_daily as u8, cfg.alert_weekly as u8, cfg.auto_check as u8, cfg.graph_view, cfg.position, cfg.screen, cfg.accent, cfg.see_through, cfg.theme, cfg.speed_single as u8, cfg.speed_quick as u8, cfg.kill_switch as u8, cfg.tooltips as u8, cfg.open_click as u8, cfg.set_w, cfg.set_h, cfg.ks_allow.join("|"), cfg.ks_block.join("|"), cfg.ks_keep as u8, cfg.admin_start, cfg.check_updates as u8, cfg.show_router as u8, cfg.welcome, cfg.update_told
     );
-    let _ = std::fs::write(config_path(), text);
+    let _ = files::write(&config_path(), text);
 }
 
 // ---- Network checks (run on a background thread) ----
@@ -2790,6 +2814,7 @@ unsafe extern "system" fn widget_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                         Some("Compare") => settings::open_at(11), // VPN locations
                         Some("Block") => app.into_iter().for_each(|a| settings::block(a)),
                         Some("Details") => settings::open_at(4), // Data
+                        Some("Settings") => settings::open_at(0),
                         Some("Find out") => settings::open_at(4), // Data: exact app usage
                         Some("Update now") => update::install(),
                         Some("Open page") => update::open_page("/releases/latest"),
@@ -3022,6 +3047,18 @@ fn main() {
     std::thread::spawn(busy::busy_loop);
     std::thread::spawn(killswitch::killswitch_loop);
     std::thread::spawn(update::update_loop);
+        if SETTINGS_LOST.load(Relaxed) {
+            push_alert(Alert {
+                title: "Settings were reset".into(),
+                text: "The settings file was damaged.".into(),
+                color: SLOW,
+                button: Some("Settings"),
+                sticky: true,
+                lasting: false,
+                step: 0,
+                app: None,
+            });
+        }
         // Restarted from settings: back to the same tab, showing it's on.
         if let Some(page) = std::env::args().find_map(|a| a.strip_prefix("--page=")?.parse().ok()) {
             settings::open_at(page);
@@ -3065,5 +3102,19 @@ mod host_tests {
         }
         assert_eq!((host_name("192.168.1.1"), host_name("http://192.168.1.1:8080/")), ("192.168.1.1", "192.168.1.1"));
         assert_eq!((host_name(""), host_name("https://"), host_name("/")), ("", "", ""));
+    }
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::has_settings;
+
+    #[test]
+    fn knows_a_damaged_file() {
+        assert!(has_settings("host=8.8.8.8\ninterval=2"));
+        assert!(has_settings("\u{1}\u{2}junk\nwarn=90")); // what can be read is kept
+        assert!(!has_settings(""));
+        assert!(!has_settings("\0\0\0\0\0\0"));
+        assert!(!has_settings("hello"));
     }
 }

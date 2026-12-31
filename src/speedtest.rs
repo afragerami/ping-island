@@ -654,7 +654,7 @@ fn path() -> std::path::PathBuf {
 }
 
 pub fn load() {
-    let text = std::fs::read_to_string(path()).unwrap_or_default();
+    let text = files::read(&path()).unwrap_or_default();
     let opt = |s: &str| s.parse::<f64>().ok().filter(|v| *v >= 0.0);
     let list: Vec<Entry> = text
         .lines()
@@ -715,5 +715,5 @@ fn save_result(l: &Live) {
             )
         })
         .collect();
-    let _ = std::fs::write(path(), text);
+    let _ = files::write(&path(), text);
 }

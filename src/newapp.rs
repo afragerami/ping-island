@@ -12,10 +12,10 @@ const APART_S: u64 = 20; // between two cards; programs seen in between share th
 
 pub fn newapp_loop() {
     let file = files::path("pingisland-apps.txt");
-    let (mut since, mut known) = parse(&std::fs::read_to_string(&file).unwrap_or_default());
+    let (mut since, mut known) = parse(&files::read(&file).unwrap_or_default());
     if since == 0 {
         since = outage::now();
-        let _ = std::fs::write(&file, format!("since\t{since}\n"));
+        let _ = files::write(&file, format!("since\t{since}\n"));
     }
     let me = std::env::current_exe().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
     let windows = std::env::var("SystemRoot").unwrap_or("C:\\Windows".into()).to_lowercase() + "\\";

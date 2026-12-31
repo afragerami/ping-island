@@ -320,7 +320,7 @@ pub fn save() {
 
 fn write(log: &mut Log) {
     log.saved = outage::now();
-    let _ = std::fs::write(path(), text(log));
+    let _ = files::write(&path(), text(log));
 }
 
 fn text(log: &Log) -> String {
@@ -364,7 +364,7 @@ fn parse(text: &str) -> Log {
 }
 
 pub fn load() {
-    if let Ok(t) = std::fs::read_to_string(path()) {
+    if let Ok(t) = files::read(&path()) {
         *LOG.lock().unwrap() = parse(&t);
     }
 }

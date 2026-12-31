@@ -93,7 +93,7 @@ fn with_today<T>(f: impl FnOnce(&mut Totals) -> T) -> T {
     let now = usage::today_no();
     let mut t = TODAY.lock().unwrap();
     if t.1.is_none() {
-        let (day, totals) = std::fs::read_to_string(today_path()).ok().and_then(|x| parse_today(&x)).unwrap_or_default();
+        let (day, totals) = files::read(&today_path()).ok().and_then(|x| parse_today(&x)).unwrap_or_default();
         *t = (day, Some(totals));
     }
     if t.0 != now {
@@ -104,7 +104,7 @@ fn with_today<T>(f: impl FnOnce(&mut Totals) -> T) -> T {
 pub fn save_today() {
     if exact() {
         let text = with_today(|t| today_text(usage::today_no(), t));
-        let _ = std::fs::write(today_path(), text);
+        let _ = files::write(&today_path(), text);
     }
 }
 /// The apps that used the most today: (name, bytes down, bytes up).
