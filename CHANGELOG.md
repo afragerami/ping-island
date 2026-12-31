@@ -2,6 +2,11 @@
 
 Versions are numbered MAJOR.MINOR.PATCH: PATCH for fixes and small features, MINOR for big features, MAJOR for a new generation of the app.
 
+## 1.0.17 (2026-12-31)
+
+- Fixed: "Today" missed the data used while the app was closed, when the PC had been on since before midnight.
+- Fixed: data noted on a later date, because the PC's clock was wrong once, no longer counts in this month.
+
 ## 1.0.16 (2026-12-31)
 
 - Fixed: after typing a monthly limit, the text box stayed behind and covered the wrong card.
