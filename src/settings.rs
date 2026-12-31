@@ -1139,6 +1139,8 @@ unsafe fn edit_text(edit: HWND) -> String {
 
 /// Reads every control and applies the result.
 unsafe fn apply(hwnd: HWND) {
+    let page = ST.with(|s| s.borrow().page);
+    let cards = page_rows(page).count();
     let (edits, value, toggles, choice) = ST.with(|s| (s.borrow().edits, s.borrow().value, s.borrow().toggles, s.borrow().choice));
     let mut cfg = CONFIG.lock().unwrap().clone();
     let host = edit_text(edits[0]);
@@ -1198,6 +1200,10 @@ unsafe fn apply(hwnd: HWND) {
     apply_config(cfg);
     let place = screen_choice(screen); // the list may have got shorter
     ST.with(|s| s.borrow_mut().choice[4] = place);
+    // A card came or went (the monthly limit's): the text boxes move with theirs.
+    if page_rows(page).count() != cards {
+        place_edits(hwnd);
+    }
     InvalidateRect(hwnd, null(), 0);
 }
 
@@ -1352,8 +1358,9 @@ pub unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                     }
                 });
             } else if let Some(j) = button_at(page, x, y) {
+                let row = page_rows(page).nth(j); // before the cards can move (a text box being left)
                 SetFocus(hwnd);
-                if let Some((_, Row { ctl: Ctl::Button(label), .. })) = page_rows(page).nth(j) {
+                if let Some((_, Row { ctl: Ctl::Button(label), .. })) = row {
                     press(label);
                 }
             } else if let Some(n) = pick_at(page, x, y) {
