@@ -281,7 +281,7 @@ fn roll(u: &mut Usage) {
 pub fn load() {
     let mut u = USAGE.lock().unwrap();
     let mut month = ((0, 0), 0, 0); // versions before 1.0.12 only kept the month's sum
-    if let Ok(text) = std::fs::read_to_string(path()) {
+    if let Ok(text) = files::read(&path()) {
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
             let nums: Vec<u16> = v.trim().split('-').filter_map(|n| n.parse().ok()).collect();
@@ -425,7 +425,7 @@ pub fn save() {
     for d in &u.days {
         text += &format!("used={} {} {} {}\n", d.day, d.down, d.up, d.net);
     }
-    let _ = std::fs::write(path(), text);
+    let _ = files::write(&path(), text);
 }
 
 /// A successful ping, for today's average.

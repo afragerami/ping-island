@@ -630,7 +630,7 @@ impl Known {
         files::path("pingisland-known-vpn.txt")
     }
     fn load() -> Known {
-        Known::parse(&std::fs::read_to_string(Known::path()).unwrap_or_default())
+        Known::parse(&files::read(&Known::path()).unwrap_or_default())
     }
     fn parse(text: &str) -> Known {
         let mut k = Known::default();
@@ -684,7 +684,7 @@ fn learn(known: &mut Known) {
     let found = pids.into_iter().filter(|&p| p != me).filter_map(|p| unsafe { apps::exe_path(p) });
     let found = found.filter(|p| !p.to_lowercase().contains("\\windows\\")).collect();
     if known.add(servers, found) {
-        let _ = std::fs::write(Known::path(), known.text());
+        let _ = files::write(&Known::path(), known.text());
     }
 }
 

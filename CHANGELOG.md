@@ -7,6 +7,8 @@ Versions are numbered MAJOR.MINOR.PATCH: PATCH for fixes and small features, MIN
 - Fixed: "Today" missed the data used while the app was closed, when the PC had been on since before midnight.
 - Fixed: data noted on a later date, because the PC's clock was wrong once, no longer counts in this month.
 - Fixed: cancelling a sign-out or shutdown during an outage no longer ends that outage in the history.
+- Fixed: a settings file saved in an older encoding was ignored. A damaged one is now copied to pingisland-damaged.ini, and a card tells you the settings were reset.
+- Settings and history are written so that a power cut can't leave them half empty.
 
 ## 1.0.16 (2026-12-31)
 

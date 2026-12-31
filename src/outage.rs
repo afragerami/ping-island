@@ -222,11 +222,11 @@ fn save(list: &[Event]) {
             stamp(e.start), end, len, e.kind.name(), e.detail, e.start, end_unix, e.kind.code()
         );
     }
-    let _ = std::fs::write(path(), text);
+    let _ = files::write(&path(), text);
 }
 
 pub fn load() {
-    let text = std::fs::read_to_string(path()).unwrap_or_default();
+    let text = files::read(&path()).unwrap_or_default();
     let list: Vec<Event> = text
         .lines()
         .skip(1)

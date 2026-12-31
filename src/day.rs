@@ -53,7 +53,7 @@ fn path() -> std::path::PathBuf {
 }
 
 pub fn load() {
-    let Ok(text) = std::fs::read_to_string(path()) else { return };
+    let Ok(text) = files::read(&path()) else { return };
     let mut list: VecDeque<Slot> = text
         .lines()
         .filter_map(|l| {
@@ -67,7 +67,7 @@ pub fn load() {
 
 pub fn save() {
     let text: String = DAY.lock().unwrap().iter().map(|s| format!("{} {} {} {}\n", s.at, s.sum, s.ok, s.lost)).collect();
-    let _ = std::fs::write(path(), text);
+    let _ = files::write(&path(), text);
 }
 
 /// Drops slots older than a week (and any "from the future" after a clock change).
