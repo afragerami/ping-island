@@ -121,7 +121,7 @@ pub fn busy_loop() {
             let text = format!("{what}{}/s. Ping went from {before} to {ping} ms.", speed(total as u64));
             // Not sure which: exact app usage (on the Data tab) can tell.
             let button = (who == Who::Unclear && !apps::exact()).then_some("Find out");
-            push_alert(Alert { title, text, color: SLOW, button, sticky: false, step: 0, app: None });
+            push_alert(Alert { title, text, color: SLOW, button, sticky: false, lasting: false, step: 0, app: None });
         }
     }
 }

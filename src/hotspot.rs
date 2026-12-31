@@ -83,7 +83,7 @@ fn card(kind: Kind, down: u64, up: u64, app: Option<String>) -> Alert {
         Some(app) => format!("{much}, mostly {app}."),
         None => format!("{much} in the last few minutes."),
     };
-    Alert { title, text, color: SLOW, button: Some("Details"), sticky: false, step: 0, app: None }
+    Alert { title, text, color: SLOW, button: Some("Details"), sticky: false, lasting: false, step: 0, app: None }
 }
 
 #[cfg(test)]

@@ -121,7 +121,7 @@ pub fn confirm() {
             text: "Apps can go online without the VPN.".into(),
             color: SLOW,
             button: Some("Turn off"),
-            sticky: true,
+            sticky: true, lasting: false,
             step: 0,
             app: None,
         }
@@ -133,7 +133,7 @@ pub fn confirm() {
         } else {
             "Only the VPN goes online."
         };
-        Alert { title: "Turn on kill switch?".into(), text: text.into(), color: SLOW, button: Some("Turn on"), sticky: true, step: 0, app: None }
+        Alert { title: "Turn on kill switch?".into(), text: text.into(), color: SLOW, button: Some("Turn on"), sticky: true, lasting: false, step: 0, app: None }
     };
     push_alert(al);
 }
@@ -266,7 +266,7 @@ fn blocked_alert() {
         text: "The VPN dropped. Kill switch is on.".into(),
         color: BAD,
         button: Some("Allow internet"),
-        sticky: true,
+        sticky: true, lasting: false,
             step: 0,
             app: None,
     });

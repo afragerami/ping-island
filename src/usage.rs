@@ -234,7 +234,7 @@ pub fn limit_alert() -> Option<Alert> {
     let next = in_days(next_start(day, starts) - day);
     let (title, color) = if now.1 == 100 { ("Data limit reached", BAD) } else { ("Data is running low", SLOW) };
     let text = format!("{used}% of {} GB used. Starts again {next}.", limit_gb(limit));
-    Some(Alert { title: title.into(), text, color, button: Some("Details"), sticky: false, step: 0, app: None })
+    Some(Alert { title: title.into(), text, color, button: Some("Details"), sticky: false, lasting: false, step: 0, app: None })
 }
 fn worth_telling(told: (i64, u32, u32), now: (i64, u32, u32)) -> bool {
     let before = if (told.0, told.2) == (now.0, now.2) { told.1 } else { 0 };

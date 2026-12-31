@@ -5,6 +5,8 @@ Versions are numbered MAJOR.MINOR.PATCH: PATCH for fixes and small features, MIN
 ## 1.0.16 (2026-12-31)
 
 - Fixed: after typing a monthly limit, the text box stayed behind and covered the wrong card.
+- Fixed: cards wait for each other now, so on Mondays the daily summary isn't replaced by the weekly one.
+- Fixed: cards that come while a full-screen app is running wait until it closes. Only short-lived news like "Internet is back" is dropped after a minute.
 
 ## 1.0.15 (2026-12-30)
 

@@ -101,7 +101,7 @@ fn tell() {
         text: format!("You have {MINE}."),
         color: GOOD,
         button: Some("Update now"),
-        sticky: true,
+        sticky: true, lasting: false,
         step: 0,
         app: None,
     });
@@ -221,7 +221,7 @@ pub fn install() {
 }
 
 fn card(title: &str, text: &str, button: Option<&'static str>) {
-    push_alert(Alert { title: title.into(), text: text.into(), color: SLOW, button, sticky: true, step: 0, app: None });
+    push_alert(Alert { title: title.into(), text: text.into(), color: SLOW, button, sticky: true, lasting: false, step: 0, app: None });
 }
 
 /// All steps; if one fails, this version is still in place.

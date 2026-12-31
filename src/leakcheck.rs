@@ -96,7 +96,7 @@ pub fn leakcheck_loop() {
                 } else {
                     ("IPv6 goes around the VPN", "An app went online with your real address.")
                 };
-                push_alert(Alert { title: title.into(), text: text.into(), color: BAD, button: Some("Show"), sticky: false, step: 0, app: None });
+                push_alert(Alert { title: title.into(), text: text.into(), color: BAD, button: Some("Show"), sticky: false, lasting: false, step: 0, app: None });
                 wait = SURE_S;
                 break; // one card at a time: the other follows
             }
