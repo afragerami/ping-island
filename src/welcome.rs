@@ -73,7 +73,7 @@ unsafe fn show(hwnd: HWND, step: u32) {
         TOUR.store(true, Relaxed);
     }
     let (title, text, _) = card(step);
-    show_alert(hwnd, Alert { title: title.into(), text: text.into(), color: GOOD, button: None, sticky: true, step, app: None });
+    show_alert(hwnd, Alert { title: title.into(), text: text.into(), color: GOOD, button: None, sticky: true, lasting: false, step, app: None });
 }
 
 /// A button on a card: the first is Next / Turn on, the second Skip / Not now.

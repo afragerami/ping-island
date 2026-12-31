@@ -6,6 +6,7 @@
 
 mod apps;
 mod busy;
+mod cards;
 mod check;
 mod day;
 mod files;
@@ -223,7 +224,8 @@ struct Alert {
     text: String,
     color: u32, // BAD / SLOW for problems, GOOD for "it's fine again"
     button: Option<&'static str>, // a button on the card (the kill switch's "Allow internet")
-    sticky: bool, // stays up until clicked or replaced, instead of going after a few seconds
+    sticky: bool, // stays up until clicked (others go in between), instead of going after a few seconds
+    lasting: bool, // still worth reading much later (a summary), so it waits as long as needed
     step: u32,    // a welcome card (see welcome), or 0
     app: Option<String>, // the program this card's "Block" button is about
 }
@@ -846,7 +848,7 @@ fn traffic_loop() {
         if let Some((title, text)) = usage::take_summary() {
             usage::save();
             if CONFIG.lock().unwrap().alert_daily {
-                alert(title, text, VPN_ON);
+                push_alert(Alert { title, text, color: VPN_ON, button: None, sticky: false, lasting: true, step: 0, app: None });
             }
         }
         // A new week: a card about the last 7 days.
@@ -854,7 +856,7 @@ fn traffic_loop() {
             usage::save();
             if CONFIG.lock().unwrap().alert_weekly {
                 if let Some(text) = week::card_text() {
-                    alert("Your week".into(), text, VPN_ON);
+                    push_alert(Alert { title: "Your week".into(), text, color: VPN_ON, button: None, sticky: false, lasting: true, step: 0, app: None });
                 }
             }
         }
@@ -870,7 +872,7 @@ fn speed(bps: u64) -> String {
 
 /// Queues a Windows notification (shown from the tray icon by the UI thread).
 fn alert(title: String, text: String, color: u32) {
-    push_alert(Alert { title, text, color, button: None, sticky: false, step: 0, app: None });
+    push_alert(Alert { title, text, color, button: None, sticky: false, lasting: false, step: 0, app: None });
 }
 fn push_alert(al: Alert) {
     ALERTS.lock().unwrap().push(al);
@@ -2445,16 +2447,6 @@ unsafe fn anim_step(hwnd: HWND) {
 
 unsafe fn show_alert(hwnd: HWND, al: Alert) {
     CARD_H.store(if al.step > 0 { welcome::H } else { ALERT_H }.to_bits(), Relaxed);
-    if al.step == 0 && CONFIG.lock().unwrap().alert_windows {
-        let mut n = tray_data(hwnd);
-        n.uFlags = NIF_INFO;
-        n.dwInfoFlags = if al.color == GOOD { NIIF_INFO } else { NIIF_WARNING };
-        let t: Vec<u16> = al.title.encode_utf16().take(63).collect();
-        n.szInfoTitle[..t.len()].copy_from_slice(&t);
-        let b: Vec<u16> = al.text.encode_utf16().take(255).collect();
-        n.szInfo[..b.len()].copy_from_slice(&b);
-        Shell_NotifyIconW(NIM_MODIFY, &n);
-    }
     let sticky = al.sticky;
     *SHOWN_ALERT.lock().unwrap() = Some(al);
     if sticky {
@@ -2465,8 +2457,15 @@ unsafe fn show_alert(hwnd: HWND, al: Alert) {
     SetTimer(hwnd, TIMER_ANIM, 15, None);
 }
 
+/// The card is done: the next one waiting takes its place.
 unsafe fn dismiss_alert(hwnd: HWND) {
     *SHOWN_ALERT.lock().unwrap() = None;
+    clear(hwnd);
+    cards::next(hwnd);
+}
+
+/// No card on screen any more.
+unsafe fn clear(hwnd: HWND) {
     *ALERT_BUTTON.lock().unwrap() = [0.0; 4];
     *ALERT_SECOND.lock().unwrap() = [0.0; 4];
     KillTimer(hwnd, TIMER_ALERT);
@@ -2544,8 +2543,10 @@ unsafe fn watch(hwnd: HWND) {
     let visible = IsWindowVisible(hwnd) != 0;
     if show && !visible {
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        cards::next(hwnd); // what came in the meantime
     } else if !show && visible {
         ShowWindow(hwnd, SW_HIDE);
+        cards::hold(hwnd);
     }
     if show && !MENU_OPEN.load(Relaxed) {
         // The taskbar sometimes pushes itself above us; stay on top.
@@ -2675,10 +2676,7 @@ unsafe extern "system" fn widget_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             }
         }
         WM_APP_ALERT => {
-            // Show the newest; if several came at once, the last one wins.
-            if let Some(al) = std::mem::take(&mut *ALERTS.lock().unwrap()).pop() {
-                show_alert(hwnd, al);
-            }
+            cards::arrived(hwnd);
         }
         WM_TIMER if wp == TIMER_ALERT => {
             // Keep it up while the mouse is on it.

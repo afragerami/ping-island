@@ -56,7 +56,7 @@ fn card(list: &[String]) -> Alert {
         [one] => (one.clone(), "Uses the internet for the first time.".to_string(), Some("Block")),
         _ => (format!("{} new apps online", names.len()), names.join(", "), None),
     };
-    Alert { title, text, color: VPN_ON, button, sticky: false, step: 0, app: button.map(|_| list[0].clone()) }
+    Alert { title, text, color: VPN_ON, button, sticky: false, lasting: true, step: 0, app: button.map(|_| list[0].clone()) }
 }
 
 /// How a program is remembered: its path, but the same after an update that changes a

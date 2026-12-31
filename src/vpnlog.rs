@@ -192,7 +192,7 @@ fn hint_card(to: &At, ms: i32, here: &str, now: i32) -> Alert {
     let proto = VPN_NAME.lock().unwrap().as_ref().and_then(|v| v.protocol).unwrap_or_default();
     let name = if to.name != here { town(&to.name) } else if to.proto != proto { to.proto.clone() } else { to.vpn.clone() };
     let title = format!("{name} is usually faster");
-    Alert { title, text: format!("About {ms} ms with it, and {now} ms now."), color: VPN_ON, button: Some("Compare"), sticky: false, step: 0, app: None }
+    Alert { title, text: format!("About {ms} ms with it, and {now} ms now."), color: VPN_ON, button: Some("Compare"), sticky: false, lasting: false, step: 0, app: None }
 }
 
 /// A finished speed test (bits per second).
