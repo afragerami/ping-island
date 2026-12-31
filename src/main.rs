@@ -528,9 +528,9 @@ fn load_config() {
             let Some((k, v)) = line.split_once('=') else { continue };
             let v = v.trim();
             match k.trim() {
-                "host" if !v.is_empty() => cfg.host = v.into(),
-                "host2" => cfg.more_hosts[0] = v.into(),
-                "host3" => cfg.more_hosts[1] = v.into(),
+                "host" if !host_name(v).is_empty() => cfg.host = host_name(v).into(),
+                "host2" => cfg.more_hosts[0] = host_name(v).into(),
+                "host3" => cfg.more_hosts[1] = host_name(v).into(),
                 "interval" => cfg.interval_s = v.parse().unwrap_or(2).clamp(1, 3600),
                 "warn" => cfg.warn_ms = v.parse().unwrap_or(150).clamp(1, 10000),
                 "vpn_match" => cfg.vpn_match = v.into(),
@@ -548,8 +548,8 @@ fn load_config() {
                 "month_day" => cfg.month_day = v.parse().unwrap_or(1).clamp(1, 31),
                 "alert_hotspot" => cfg.alert_hotspot = v == "1",
                 "alert_windows" => cfg.alert_windows = v == "1",
-                "router" => cfg.router = v.into(),
-                "dns_name" if !v.is_empty() => cfg.dns_name = v.into(),
+                "router" => cfg.router = host_name(v).into(),
+                "dns_name" if !host_name(v).is_empty() => cfg.dns_name = host_name(v).into(),
                 "alert_dns" => cfg.alert_dns = v == "1",
                 "alert_weak" => cfg.alert_weak = v == "1",
                 "alert_router" => cfg.alert_router = v == "1",
@@ -615,6 +615,19 @@ fn save_config(cfg: &Config) {
 }
 
 // ---- Network checks (run on a background thread) ----
+/// The name in what was typed or pasted as a server: "https://google.com/maps" and
+/// "google.com:443" are google.com.
+fn host_name(text: &str) -> &str {
+    let t = text.trim();
+    let t = t.split_once("://").map_or(t, |(_, rest)| rest);
+    let t = t.split(['/', '\\', '?', '#']).next().unwrap_or(t);
+    let t = t.rsplit_once('@').map_or(t, |(_, name)| name);
+    match t.split_once(':') {
+        Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name.trim(),
+        _ => t.trim(),
+    }
+}
+
 fn resolve(host: &str) -> Option<Ipv4Addr> {
     if let Ok(ip) = host.parse::<Ipv4Addr>() {
         return Some(ip);
@@ -3038,5 +3051,19 @@ mod slow_tests {
         assert!(!mostly_above(&[], 150));
         assert!(mostly_above(&[200, 300, 40], 150));
         assert!(mostly_above(&[151, 152, 151], 150));
+    }
+}
+
+#[cfg(test)]
+mod host_tests {
+    use super::host_name;
+
+    #[test]
+    fn name_out_of_a_link() {
+        for text in ["google.com", " google.com ", "https://google.com/", "HTTPS://google.com/maps?q=1#x", "google.com:443", "google.com/", "http://me:pw@google.com:80/a@b"] {
+            assert_eq!(host_name(text), "google.com", "{text}");
+        }
+        assert_eq!((host_name("192.168.1.1"), host_name("http://192.168.1.1:8080/")), ("192.168.1.1", "192.168.1.1"));
+        assert_eq!((host_name(""), host_name("https://"), host_name("/")), ("", "", ""));
     }
 }
