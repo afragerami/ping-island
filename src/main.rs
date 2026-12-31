@@ -61,6 +61,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 // ---- Look and feel (logical pixels at 100% scaling, colours 0xRRGGBB) ----
 const PILL_W: f32 = 134.0; // room for the ping, and the shield + padlock + "VPN" at the right
+const PILL_LONG_W: f32 = 16.0; // extra bar width for a ping of 1000 ms or more
 const PILL_TRAFFIC_W: f32 = 132.0; // extra bar width when it shows upload/download
 const PILL_PING_W: f32 = 58.0; // room for "1703 ms" in the bar
 const PILL_SPEED_W: f32 = 60.0; // room for each of "↑ 999 KB" / "↓ 1.2 MB"
@@ -2393,7 +2394,13 @@ unsafe fn render(hwnd: HWND) {
     let k = scale();
     let t = f32::from_bits(ANIM.load(Relaxed));
     let e = t * t * (3.0 - 2.0 * t); // ease in-out
-    let pill_w = if CONFIG.lock().unwrap().bar_traffic { PILL_W + PILL_TRAFFIC_W } else { PILL_W };
+    let pill_w = if CONFIG.lock().unwrap().bar_traffic {
+        PILL_W + PILL_TRAFFIC_W
+    } else if PING_MS.load(Relaxed) >= 1000 {
+        PILL_W + PILL_LONG_W
+    } else {
+        PILL_W
+    };
     let m = f32::from_bits(MODE.load(Relaxed));
     let m = m * m * (3.0 - 2.0 * m);
     let open_h = lerp(ISLAND_H, f32::from_bits(CARD_H.load(Relaxed)), m);

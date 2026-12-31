@@ -247,6 +247,18 @@ fn verdict(f: &Found) -> (String, String) {
     }
 }
 
+/// The VPN server's or provider's line. When the step after it is fine, it isn't slow
+/// itself: it just takes its time to answer pings, or skips some.
+fn next_text(f: &Found) -> String {
+    let fine_after = f.net.ms.is_some() && !f.net.bad(f.warn);
+    match f.next.ms {
+        None => "Doesn't answer pings".into(),
+        Some(ms) if fine_after && ms > f.warn => format!("Good: only its own answers are slow ({ms} ms)"),
+        Some(ms) if fine_after && f.next.bad(f.warn) => format!("Good: {} ms, doesn't answer every ping", ms.max(1)),
+        _ => f.next.text(f.warn),
+    }
+}
+
 /// A result card: 0 = the answer, 1 = router, 2 = VPN / provider, 3 = internet, 4 = names.
 pub fn card(n: usize) -> (String, String) {
     let found = FOUND.lock().unwrap().clone();
@@ -263,10 +275,7 @@ pub fn card(n: usize) -> (String, String) {
             }
             ("Wi-Fi and router".into(), t)
         }
-        2 => {
-            let t = if f.next.ms.is_none() { "Doesn't answer pings".into() } else { f.next.text(f.warn) };
-            (if f.vpn { "VPN server" } else { "Internet provider" }.into(), t)
-        }
+        2 => (if f.vpn { "VPN server" } else { "Internet provider" }.into(), next_text(&f)),
         3 => (format!("Internet ({})", f.host), f.net.text(f.warn)),
         _ => (
             "Website names (DNS)".into(),
@@ -288,6 +297,17 @@ mod tests {
     const NONE: Step = Step { ms: None, lost: PINGS };
     fn says(vpn: bool, signal: i32, router: Step, next: Step, net: Step, dns: Option<i32>) -> String {
         verdict(&Found { vpn, signal: Some(signal), router, next, net, dns_ms: dns, blocked: false, warn: 150, host: "x".into(), at: 0 }).0
+    }
+
+    #[test]
+    fn the_step_agrees_with_the_answer() {
+        let text = |next, net| next_text(&Found { next, net, warn: 150, ..Default::default() });
+        assert_eq!(text(s(117, 4), s(135, 0)), "Good: 117 ms, doesn't answer every ping");
+        assert_eq!(text(s(240, 0), s(60, 0)), "Good: only its own answers are slow (240 ms)");
+        assert_eq!(text(s(90, 0), s(100, 0)), "Good: 90 ms, nothing lost");
+        assert_eq!(text(s(90, 3), s(100, 3)), "Slow: 90 ms, 30% lost"); // lost further on too
+        assert_eq!(text(s(240, 0), s(250, 0)), "Slow: 240 ms, nothing lost");
+        assert_eq!(text(NONE, s(60, 0)), "Doesn't answer pings");
     }
 
     #[test]

@@ -535,6 +535,7 @@ unsafe fn draw(g: &Gfx) {
         g.stroke_round(x, y, w, h, 6.0 * k, argb(CARD_EDGE, 1.0));
         let text_w = match row.ctl {
             Ctl::Info(_) | Ctl::Day => w - 36.0 * k,
+            Ctl::App(_) | Ctl::Blocked(_) | Ctl::Button(_) => w - 176.0 * k, // up to the button
             _ => w - 290.0 * k,
         };
         let allowed = |n: usize| CONFIG.lock().unwrap().ks_allow.get(n).cloned().unwrap_or_default();
