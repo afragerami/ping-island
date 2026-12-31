@@ -139,14 +139,15 @@ fn note(days: &mut Vec<Day>, day: i64, net: &str, down: u64, up: u64) {
         }
     }
 }
-fn sum(days: &[Day], from: i64) -> (u64, u64) {
-    days.iter().filter(|d| d.day >= from).fold((0, 0), |t, d| (t.0 + d.down, t.1 + d.up))
+/// Up to and including `to`: a day after today comes from a clock that was wrong once.
+fn sum(days: &[Day], from: i64, to: i64) -> (u64, u64) {
+    days.iter().filter(|d| (from..=to).contains(&d.day)).fold((0, 0), |t, d| (t.0 + d.down, t.1 + d.up))
 }
 
-/// Data per network from that day on, the most used first; unknown ones together at the end.
-fn per_network(days: &[Day], from: i64) -> Vec<(String, u64, u64)> {
+/// Data per network from that day to the other, the most used first; unknown ones together at the end.
+fn per_network(days: &[Day], from: i64, to: i64) -> Vec<(String, u64, u64)> {
     let mut list: Vec<(String, u64, u64)> = Vec::new();
-    for d in days.iter().filter(|d| d.day >= from) {
+    for d in days.iter().filter(|d| (from..=to).contains(&d.day)) {
         match list.iter_mut().find(|n| n.0 == d.net) {
             Some(n) => (n.1, n.2) = (n.1 + d.down, n.2 + d.up),
             None => list.push((d.net.clone(), d.down, d.up)),
@@ -158,7 +159,8 @@ fn per_network(days: &[Day], from: i64) -> Vec<(String, u64, u64)> {
 /// The networks used this month, for settings. Empty until one is known by name.
 pub fn networks() -> Vec<(String, u64, u64)> {
     let starts = CONFIG.lock().unwrap().month_day;
-    let list = per_network(&USAGE.lock().unwrap().days, month_start(day_no(today()), starts));
+    let day = day_no(today());
+    let list = per_network(&USAGE.lock().unwrap().days, month_start(day, starts), day);
     if list.first().is_some_and(|n| !n.0.is_empty()) { list } else { Vec::new() }
 }
 /// Card `n` of them: (title, line).
@@ -171,7 +173,8 @@ pub fn network_card(n: usize) -> (String, String) {
 /// Data used since the month started: (down, up).
 pub fn month() -> (u64, u64) {
     let starts = CONFIG.lock().unwrap().month_day;
-    sum(&USAGE.lock().unwrap().days, month_start(day_no(today()), starts))
+    let day = day_no(today());
+    sum(&USAGE.lock().unwrap().days, month_start(day, starts), day)
 }
 /// "This month", or "Since Dec 15" when it doesn't start on the 1st.
 pub fn month_title() -> String {
@@ -224,7 +227,7 @@ pub fn limit_alert() -> Option<Alert> {
     let day = day_no(today());
     let start = month_start(day, starts);
     let mut u = USAGE.lock().unwrap();
-    let (down, up) = sum(&u.days, start);
+    let (down, up) = sum(&u.days, start, day);
     let used = percent(down + up, limit);
     let now = (start, level(used), limit);
     if !worth_telling(u.told, now) {
@@ -354,6 +357,14 @@ fn since_midnight() -> u64 {
     t.wHour as u64 * 3600 + t.wMinute as u64 * 60 + t.wSecond as u64
 }
 
+/// The day for what was used while the widget wasn't running: the one it surely belongs
+/// to, or else the nearest one known. That's the last day it `ran` since the PC started,
+/// or the day the PC started.
+fn missed_day(uptime: u64, midnight: u64, ran: Option<i64>, today: i64) -> i64 {
+    let started = today - uptime.saturating_sub(midnight).div_ceil(86400) as i64;
+    ran.unwrap_or(started).clamp(started, today)
+}
+
 /// At start: adds what Windows counted while the widget wasn't running.
 /// `down`/`up` are Windows' counters now (bytes since the PC started).
 pub fn catch_up(down: u64, up: u64) {
@@ -374,19 +385,14 @@ pub fn catch_up(down: u64, up: u64) {
         // New PC start: everything since the start is new.
         (down, up)
     };
-    // On the day it surely belongs to, or else the nearest one known: the last day it ran,
-    // or the day the PC started.
-    let midnight = since_midnight();
     let today = day_no(u.day);
-    if uptime <= midnight {
+    let ran = if same_start && ran.0 != 0 { Some(day_no(ran)) } else { None };
+    let day = missed_day(uptime, since_midnight(), ran, today);
+    if day == today {
         u.day_down += missed_down;
         u.day_up += missed_up;
-        note(&mut u.days, today, "", missed_down, missed_up);
-    } else {
-        let started = today - (uptime - midnight).div_ceil(86400) as i64;
-        let day = if same_start && ran.0 != 0 { day_no(ran).max(started) } else { started };
-        note(&mut u.days, day, "", missed_down, missed_up);
     }
+    note(&mut u.days, day, "", missed_down, missed_up);
     u.boot = boot;
     u.counted_down = down;
     u.counted_up = up;
@@ -408,7 +414,7 @@ pub fn add(net: &str, down_delta: u64, up_delta: u64, down: u64, up: u64) {
 pub fn save() {
     let u = USAGE.lock().unwrap();
     // (The calendar month's sum is only for going back to an older version.)
-    let (month_down, month_up) = sum(&u.days, month_start(day_no(u.day), 1));
+    let (month_down, month_up) = sum(&u.days, month_start(day_no(u.day), 1), day_no(u.day));
     let mut text = format!(
         "day={}-{:02}-{:02}\nday_down={}\nday_up={}\nmonth={}-{:02}\nmonth_down={}\nmonth_up={}\nping_sum={}\nping_n={}\nprev_day={}-{:02}-{:02}\nprev_down={}\nprev_up={}\nprev_ping={}\nweek={}\nboot={}\ncounted_down={}\ncounted_up={}\n",
         u.day.0, u.day.1, u.day.2, u.day_down, u.day_up, u.day.0, u.day.1, month_down, month_up,
@@ -498,6 +504,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn missed_data_goes_to_the_right_day() {
+        let (hour, noon) = (3600, 12 * 3600);
+        assert_eq!(missed_day(hour, noon, None, 100), 100); // the PC started today
+        assert_eq!(missed_day(30 * hour, noon, None, 100), 99); // started yesterday, first run
+        assert_eq!(missed_day(30 * hour, noon, Some(100), 100), 100); // ... and it ran today already
+        assert_eq!(missed_day(80 * hour, noon, Some(98), 100), 98);
+        assert_eq!(missed_day(30 * hour, noon, Some(400), 100), 100); // the clock was wrong then
+    }
+
+    #[test]
+    fn days_to_come_dont_count() {
+        let mut days = Vec::new();
+        for (day, down) in [(9, 5), (10, 7), (70, 1000)] {
+            note(&mut days, day, "Home", down, 0);
+        }
+        assert_eq!(sum(&days, 1, 10), (12, 0));
+        assert_eq!(per_network(&days, 1, 10), [("Home".to_string(), 12, 0)]);
+    }
+
+    #[test]
     fn dates_both_ways() {
         assert_eq!(day_no((1970, 1, 1)), 0);
         assert_eq!(day_no((2026, 12, 30)), 20_817);
@@ -553,18 +579,18 @@ mod tests {
         for (day, net, down) in [(1, "Home", 900), (5, "Home", 10), (5, "Cafe", 30), (5, "", 99), (6, "Home", 5), (6, "Cafe", 0)] {
             note(&mut days, day, net, down, 0);
         }
-        let list = per_network(&days, 5);
+        let list = per_network(&days, 5, 6);
         assert_eq!(list, vec![("Cafe".into(), 30, 0), ("Home".into(), 15, 0), ("".into(), 99, 0)]);
-        assert_eq!(sum(&days, 5), (144, 0));
+        assert_eq!(sum(&days, 5, 6), (144, 0));
     }
 
     #[test]
     fn older_versions_month_is_kept() {
         let days = from_month(((2026, 12), 900, 90), ((2026, 12, 30), 100, 10));
-        assert_eq!(sum(&days, day_no((2026, 12, 1))), (900, 90));
-        assert_eq!(sum(&days, day_no((2026, 12, 30))), (100, 10));
+        assert_eq!(sum(&days, day_no((2026, 12, 1)), day_no((2026, 12, 31))), (900, 90));
+        assert_eq!(sum(&days, day_no((2026, 12, 30)), day_no((2026, 12, 31))), (100, 10));
         // On the 1st both are the same day.
         let days = from_month(((2026, 12), 100, 10), ((2026, 12, 1), 100, 10));
-        assert_eq!((days.len(), sum(&days, 0)), (1, (100, 10)));
+        assert_eq!((days.len(), sum(&days, 0, i64::MAX)), (1, (100, 10)));
     }
 }
