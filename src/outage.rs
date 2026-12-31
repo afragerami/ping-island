@@ -9,6 +9,7 @@ use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpeci
 
 const KEEP: usize = 500; // events kept in the file
 const MERGE_S: u64 = 60; // the same trouble again within this long counts as one outage
+const MERGE_SLOW_S: u64 = 300; // ... longer for slow: a ping around the limit comes and goes
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -54,25 +55,32 @@ pub fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// Something went wrong `ago` seconds ago (and is still wrong).
-pub fn begin(kind: Kind, detail: String, ago: u64) {
+/// Something went wrong `ago` seconds ago (and is still wrong). False when it's an
+/// outage already noted, still going or going on again.
+pub fn begin(kind: Kind, detail: String, ago: u64) -> bool {
     let mut list = EVENTS.lock().unwrap();
     if list.iter().any(|e| e.kind == kind && e.end.is_none()) {
-        return;
+        return false;
     }
-    // The same trouble again within a minute: it's the same outage, carry it on.
+    // The same trouble again soon after: it's the same outage, carry it on.
     let t = now().saturating_sub(ago);
     if let Some(last) = list.iter_mut().rev().find(|e| e.kind == kind) {
-        if last.end.is_some_and(|end| t.saturating_sub(end) <= MERGE_S) {
+        if last.end.is_some_and(|end| joins(kind, end, t)) {
             last.end = None;
             save(&list);
-            return;
+            return false;
         }
     }
     list.push(Event { kind, start: now().saturating_sub(ago), end: None, detail });
     let extra = list.len().saturating_sub(KEEP);
     list.drain(..extra);
     save(&list);
+    true
+}
+
+/// Trouble at `t` belongs to the outage that ended at `end`.
+fn joins(kind: Kind, end: u64, t: u64) -> bool {
+    t.saturating_sub(end) <= if kind == Kind::Slow { MERGE_SLOW_S } else { MERGE_S }
 }
 
 /// It's fine again; `note` is added to the details.
@@ -254,4 +262,16 @@ pub fn load() {
         save(&list);
     }
     *EVENTS.lock().unwrap() = list;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slow_spells_join() {
+        assert!(joins(Kind::Slow, 1000, 1300) && !joins(Kind::Slow, 1000, 1301));
+        assert!(joins(Kind::Offline, 1000, 1060) && !joins(Kind::Offline, 1000, 1061));
+        assert!(joins(Kind::Slow, 1000, 990)); // began before the last one was seen to end
+    }
 }

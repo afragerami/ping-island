@@ -880,7 +880,7 @@ fn push_alert(al: Alert) {
 }
 
 const OFFLINE_AFTER: u32 = 3; // failed pings in a row before "Internet is down"
-const SLOW_FOR_S: u64 = 30; // average must stay above "Slow above" this long
+const SLOW_FOR_S: u64 = 30; // pings must be above "Slow above" this long, or longer with few pings a minute
 const WEAK_DBM: i32 = -75; // Wi-Fi signal below this is weak (one bar) ...
 const WEAK_OK_DBM: i32 = -70; // ... and counts as fine again from this (so it doesn't flap)
 const WEAK_FOR_S: u64 = 30; // weak this long before the alert
@@ -900,14 +900,27 @@ fn jitter_ms(h: &[(Instant, i32)], secs: u64) -> Option<i32> {
 
 /// Average ping over the last `secs` seconds, if there is that much history.
 fn recent_avg(secs: u64) -> Option<i32> {
+    average(&recent(secs)?)
+}
+fn average(ms: &[i32]) -> Option<i32> {
+    (!ms.is_empty()).then(|| ms.iter().sum::<i32>() / ms.len() as i32)
+}
+/// Slow, and not just because of one or two very slow pings: most are above the limit.
+fn mostly_above(ms: &[i32], limit: i32) -> bool {
+    ms.len() >= 3 && average(ms).is_some_and(|avg| avg > limit) && ms.iter().filter(|m| **m > limit).count() * 2 > ms.len()
+}
+/// How long to look back for "slow": with few pings a minute it takes longer to tell.
+fn slow_window(interval_s: u32) -> u64 {
+    (interval_s as u64 * 3).clamp(SLOW_FOR_S, GRAPH_MAX_MIN as u64 * 30)
+}
+/// The answered pings of the last `secs`, once there are that many seconds to look at.
+fn recent(secs: u64) -> Option<Vec<i32>> {
     let h = HISTORY.lock().unwrap();
     let now = Instant::now();
     if h.front().is_none_or(|(t, _)| now.duration_since(*t).as_secs() < secs) {
         return None;
     }
-    let ok: Vec<i32> =
-        h.iter().filter(|(t, m)| *m >= 0 && now.duration_since(*t).as_secs() <= secs).map(|(_, m)| *m).collect();
-    if ok.is_empty() { None } else { Some(ok.iter().sum::<i32>() / ok.len() as i32) }
+    Some(h.iter().filter(|(t, m)| *m >= 0 && now.duration_since(*t).as_secs() <= secs).map(|(_, m)| *m).collect())
 }
 
 const DNS_EVERY_S: u64 = 15; // seconds between DNS checks while it works
@@ -1120,15 +1133,17 @@ fn ping_loop() {
             }
         }
         // Slow for a while (once, until it has been fine for a while again).
-        if let Some(avg) = recent_avg(SLOW_FOR_S) {
-            if avg > cfg.warn_ms as i32 && !slow_alerted && fails == 0 && !speedtest::busy_within(SLOW_FOR_S + 5) {
+        let slow_for = slow_window(cfg.interval_s);
+        let pings = recent(slow_for).unwrap_or_default();
+        if let Some(avg) = average(&pings) {
+            if mostly_above(&pings, cfg.warn_ms as i32) && !slow_alerted && fails == 0 && !speedtest::busy_within(slow_for + 5) {
                 slow_alerted = true;
                 let detail = format!("Ping averaged {avg} ms (limit {} ms)", cfg.warn_ms);
-                outage::begin(outage::Kind::Slow, detail, SLOW_FOR_S);
+                let new = outage::begin(outage::Kind::Slow, detail, slow_for);
                 check::explain(outage::Kind::Slow);
-                // (Unless a card just named the app behind it.)
-                if cfg.alert_slow && !(cfg.alert_busy && busy::cause().is_some()) {
-                    let text = format!("Ping averaged {avg} ms for {SLOW_FOR_S} seconds (limit {} ms).", cfg.warn_ms);
+                // (Unless it's the same slow spell going on, or a card just named the app behind it.)
+                if new && cfg.alert_slow && !(cfg.alert_busy && busy::cause().is_some()) {
+                    let text = format!("Ping averaged {avg} ms for {slow_for} seconds (limit {} ms).", cfg.warn_ms);
                     alert("Connection is slow".into(), text, SLOW);
                 }
             } else if avg * 10 <= cfg.warn_ms as i32 * 9 && slow_alerted {
@@ -3008,5 +3023,20 @@ fn main() {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+    }
+}
+
+#[cfg(test)]
+mod slow_tests {
+    use super::*;
+
+    #[test]
+    fn one_slow_ping_is_not_slow() {
+        assert_eq!((slow_window(1), slow_window(10), slow_window(30)), (30, 30, 90));
+        assert!(!mostly_above(&[40, 900, 45], 150)); // the average alone would say slow
+        assert!(!mostly_above(&[900], 150)); // the others weren't answered
+        assert!(!mostly_above(&[], 150));
+        assert!(mostly_above(&[200, 300, 40], 150));
+        assert!(mostly_above(&[151, 152, 151], 150));
     }
 }
