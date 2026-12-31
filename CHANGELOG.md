@@ -6,6 +6,7 @@ Versions are numbered MAJOR.MINOR.PATCH: PATCH for fixes and small features, MIN
 
 - Fixed: "Today" missed the data used while the app was closed, when the PC had been on since before midnight.
 - Fixed: data noted on a later date, because the PC's clock was wrong once, no longer counts in this month.
+- Fixed: cancelling a sign-out or shutdown during an outage no longer ends that outage in the history.
 
 ## 1.0.16 (2026-12-31)
 
