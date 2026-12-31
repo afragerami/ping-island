@@ -9,6 +9,7 @@ Versions are numbered MAJOR.MINOR.PATCH: PATCH for fixes and small features, MIN
 - Fixed: cards that come while a full-screen app is running wait until it closes. Only short-lived news like "Internet is back" is dropped after a minute.
 - Fixed: when the ping hovers around "Slow above", the outage history filled up with slow spells. Those less than 5 minutes apart now count as one.
 - Fixed: one very slow ping no longer counts as a slow connection. Most pings have to be above the limit, and at least three are looked at.
+- Fixed: a server typed or pasted as a link, like https://google.com/, showed "Internet is down". The name is now taken out of the link.
 
 ## 1.0.15 (2026-12-30)
 

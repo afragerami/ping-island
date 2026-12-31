@@ -1137,22 +1137,32 @@ unsafe fn edit_text(edit: HWND) -> String {
     String::from_utf16_lossy(&buf[..n.max(0) as usize]).trim().to_string()
 }
 
+/// A server's name from its text box. Out of a link only the name stays, in the box too.
+unsafe fn host_text(edit: HWND) -> String {
+    let text = edit_text(edit);
+    let name = host_name(&text).to_string();
+    if name != text {
+        SetWindowTextW(edit, wide(&name).as_ptr());
+    }
+    name
+}
+
 /// Reads every control and applies the result.
 unsafe fn apply(hwnd: HWND) {
     let page = ST.with(|s| s.borrow().page);
     let cards = page_rows(page).count();
     let (edits, value, toggles, choice) = ST.with(|s| (s.borrow().edits, s.borrow().value, s.borrow().toggles, s.borrow().choice));
     let mut cfg = CONFIG.lock().unwrap().clone();
-    let host = edit_text(edits[0]);
+    let host = host_text(edits[0]);
     if host.is_empty() {
         SetWindowTextW(edits[0], wide(&cfg.host).as_ptr()); // never leave it blank
     } else {
         cfg.host = host;
     }
     cfg.vpn_match = edit_text(edits[1]);
-    cfg.router = edit_text(edits[2]);
-    cfg.more_hosts = [edit_text(edits[4]), edit_text(edits[5])];
-    let dns_name = edit_text(edits[3]);
+    cfg.router = host_text(edits[2]);
+    cfg.more_hosts = [host_text(edits[4]), host_text(edits[5])];
+    let dns_name = host_text(edits[3]);
     if dns_name.is_empty() {
         SetWindowTextW(edits[3], wide(&cfg.dns_name).as_ptr()); // never leave it blank
     } else {
